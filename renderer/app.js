@@ -3020,8 +3020,33 @@ const app = {
       this.hideLoading();
       this.showAlert('Error updating hosting: ' + err.message);
     }
+  },
+
+  promptUpdateHosting() {
+    this.showPrompt({
+      title: 'Cloud Administrator Verification',
+      message: 'Enter cloud administrator master password to update hosting service:',
+      type: 'password',
+      confirmText: 'Verify Password',
+      onConfirm: (pass) => {
+        if (!pass) return;
+        if (!this.isMasterPassword(pass)) {
+          this.showAlert({
+            title: 'Access Denied',
+            message: 'Incorrect master password. Cloud hosting could not be modified.',
+            buttonText: 'Try Again'
+          });
+          return;
+        }
+
+        // Master password verified! Open duration modal to configure timer
+        this.openHostingDurationModal();
+      }
+    });
   }
 };
+
+window.app = app;
 
 window.storage = {
   get: (key) => {

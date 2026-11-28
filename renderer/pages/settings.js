@@ -171,7 +171,7 @@ const Settings = {
                     </span>
                   </div>
 
-                  <button type="button" onclick="Settings.promptUpdateHosting()" class="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 active:scale-95 text-slate-950 font-bold text-xs rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0">
+                  <button type="button" onclick="app.promptUpdateHosting()" id="btn-update-hosting" class="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 active:scale-95 text-slate-950 font-bold text-xs rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0">
                     <i data-lucide="cloud-cog" class="w-4 h-4"></i>
                     <span>Update Hosting</span>
                   </button>
@@ -1204,27 +1204,30 @@ const Settings = {
   },
 
   promptUpdateHosting() {
-    if (!window.app || typeof app.showPrompt !== 'function') return;
-    app.showPrompt({
-      title: 'Cloud Administrator Verification',
-      message: 'Enter cloud administrator master password to update hosting service:',
-      type: 'password',
-      confirmText: 'Verify Password',
-      onConfirm: (pass) => {
-        if (!pass) return;
-        if (!app.isMasterPassword(pass)) {
-          app.showAlert({
-            title: 'Access Denied',
-            message: 'Incorrect master password. Cloud hosting could not be modified.',
-            buttonText: 'Try Again'
-          });
-          return;
+    const appObj = window.app || (typeof app !== 'undefined' ? app : null);
+    if (appObj && typeof appObj.promptUpdateHosting === 'function') {
+      return appObj.promptUpdateHosting();
+    }
+    if (appObj && typeof appObj.showPrompt === 'function') {
+      appObj.showPrompt({
+        title: 'Cloud Administrator Verification',
+        message: 'Enter cloud administrator master password to update hosting service:',
+        type: 'password',
+        confirmText: 'Verify Password',
+        onConfirm: (pass) => {
+          if (!pass) return;
+          if (!appObj.isMasterPassword(pass)) {
+            appObj.showAlert({
+              title: 'Access Denied',
+              message: 'Incorrect master password. Cloud hosting could not be modified.',
+              buttonText: 'Try Again'
+            });
+            return;
+          }
+          appObj.openHostingDurationModal();
         }
-
-        // Master password verified! Open duration modal to configure timer
-        app.openHostingDurationModal();
-      }
-    });
+      });
+    }
   }
 
 };
