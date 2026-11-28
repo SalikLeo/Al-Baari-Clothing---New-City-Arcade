@@ -1,6 +1,8 @@
 const app = {
   currentPage: null,
   activeBranch: 'b1',
+  MASTER_LICENSE_PASS: ['Salik.leo1212', '987654', 'albaari2026', 'Salik@2026#Superadmin', 'PrimeSoft@2026#Master'],
+  licenseTimer: null,
 
   async switchBranch(branchId) {
     if (branchId !== 'b1' && branchId !== 'b2') branchId = 'b1';
@@ -119,6 +121,14 @@ const app = {
   saleMode: 'retail',
 
   async init() {
+    // 1. System License & Hosting Validity Check
+    try {
+      await this.checkLicenseStatus();
+      this.startLicenseWatchdog();
+    } catch (licErr) {
+      console.warn("License check error:", licErr);
+    }
+
     // Rehydrate localStorage from SQLite app_kv_store on startup
     try {
       if (window.api && window.api.getAllKv) {
@@ -214,6 +224,22 @@ const app = {
 
     // Global Key Listener: Enter = Confirm/Save/Complete, Escape = Cancel/Back/Close
     window.addEventListener('keydown', (e) => {
+      // If Hosting Expired Overlay is active, block all shortcuts and Escape keys
+      const licOverlay = document.getElementById('license-expired-overlay');
+      if (licOverlay && !licOverlay.classList.contains('hidden')) {
+        if (e.key === 'Enter') {
+          const passInput = document.getElementById('expired-renew-password');
+          if (passInput && document.activeElement === passInput) {
+            e.preventDefault();
+            e.stopPropagation();
+            this.submitRenewLicenseFromLock();
+            return;
+          }
+        }
+        e.stopPropagation();
+        return;
+      }
+
       // 0. Quick Price Checker Modal (#price-checker-modal) - Shortcut: F6, F8
       const isPriceKey = e.key === 'F6' || e.code === 'F6' || e.key === 'F8' || e.code === 'F8';
       if (isPriceKey) {
@@ -297,7 +323,7 @@ const app = {
       }
 
       // 4. Any other open modal across pages
-      const visibleModals = Array.from(document.querySelectorAll('.fixed.inset-0:not(.hidden):not(#loading-overlay)'))
+      const visibleModals = Array.from(document.querySelectorAll('.fixed.inset-0:not(.hidden):not(#loading-overlay):not(#license-expired-overlay)'))
         .filter(m => {
           const style = window.getComputedStyle(m);
           return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
@@ -2629,6 +2655,361 @@ const app = {
         hist.textContent = prev;
         hist.classList.remove('text-emerald-400');
       }, 1200);
+    }
+  },
+
+  isMasterPassword(pass) {
+    if (!pass) return false;
+    const trimmed = String(pass).trim();
+    if (Array.isArray(this.MASTER_LICENSE_PASS)) {
+      if (this.MASTER_LICENSE_PASS.includes(trimmed)) return true;
+    } else if (trimmed === this.MASTER_LICENSE_PASS) {
+      return true;
+    }
+    return Boolean(this.verifySuperadminPassword && this.verifySuperadminPassword(trimmed));
+  },
+
+  async getLicenseInfo() {
+    try {
+      let expiresAt = null;
+      let lastSeen = null;
+
+      if (window.api && typeof window.api.getKv === 'function') {
+        try {
+          const rawExp = await window.api.getKv('license_expires_at');
+          if (rawExp && !isNaN(Number(rawExp)) && Number(rawExp) > 0) {
+            expiresAt = Number(rawExp);
+          }
+        } catch (e) {
+          console.warn('[License] Failed to read license_expires_at from DB:', e);
+        }
+
+        try {
+          const rawSeen = await window.api.getKv('license_last_seen');
+          if (rawSeen && !isNaN(Number(rawSeen)) && Number(rawSeen) > 0) {
+            lastSeen = Number(rawSeen);
+          }
+        } catch (e) {}
+      }
+
+      // Secondary persistence fallback to localStorage
+      if (!expiresAt || isNaN(expiresAt)) {
+        try {
+          const localExp = localStorage.getItem('license_expires_at');
+          if (localExp && !isNaN(Number(localExp)) && Number(localExp) > 0) {
+            expiresAt = Number(localExp);
+          }
+        } catch (e) {}
+      }
+      if (!lastSeen || isNaN(lastSeen)) {
+        try {
+          const localSeen = localStorage.getItem('license_last_seen');
+          if (localSeen && !isNaN(Number(localSeen)) && Number(localSeen) > 0) {
+            lastSeen = Number(localSeen);
+          }
+        } catch (e) {}
+      }
+
+      const now = Date.now();
+
+      // Fresh installation: default to 1 year (365 days)
+      if (!expiresAt || isNaN(expiresAt)) {
+        expiresAt = now + (365 * 24 * 60 * 60 * 1000);
+        if (window.api && window.api.setKv) {
+          try { await window.api.setKv('license_expires_at', String(expiresAt)); } catch (e) {}
+          try { await window.api.setKv('license_last_seen', String(now)); } catch (e) {}
+        }
+        try {
+          localStorage.setItem('license_expires_at', String(expiresAt));
+          localStorage.setItem('license_last_seen', String(now));
+        } catch (e) {}
+      } else {
+        // Guarantee both DB and localStorage have the saved expiration date
+        try { localStorage.setItem('license_expires_at', String(expiresAt)); } catch (e) {}
+        if (window.api && window.api.setKv) {
+          try { window.api.setKv('license_expires_at', String(expiresAt)); } catch (e) {}
+        }
+      }
+
+      // Detect system clock manipulation (clock wound back more than 1 hour)
+      let isTampered = false;
+      if (lastSeen && (now < (lastSeen - 3600000))) {
+        console.warn('[License] System clock tampering detected (clock wound back).');
+        isTampered = true;
+      } else if (!lastSeen || (now - lastSeen > 15 * 60 * 1000)) {
+        if (window.api && window.api.setKv) {
+          try { window.api.setKv('license_last_seen', String(now)); } catch (e) {}
+        }
+        try { localStorage.setItem('license_last_seen', String(now)); } catch (e) {}
+      }
+
+      const remainingMs = expiresAt - now;
+      const isExpired = isTampered || (remainingMs <= 0);
+
+      let remainingFormatted = '';
+      if (isExpired) {
+        remainingFormatted = 'Expired';
+      } else {
+        const totalSec = Math.floor(remainingMs / 1000);
+        const days = Math.floor(totalSec / (24 * 3600));
+        const hours = Math.floor((totalSec % (24 * 3600)) / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        const secs = totalSec % 60;
+
+        if (days > 0) {
+          remainingFormatted = `${days}d ${hours}h ${mins}m ${secs}s`;
+        } else if (hours > 0) {
+          remainingFormatted = `${hours}h ${mins}m ${secs}s`;
+        } else {
+          remainingFormatted = `${mins}m ${secs}s`;
+        }
+      }
+
+      return {
+        isExpired,
+        isTampered,
+        expiresAt,
+        remainingMs,
+        remainingFormatted
+      };
+    } catch (err) {
+      console.warn('[License] Error getting license info:', err);
+      return { isExpired: false, remainingFormatted: 'Active' };
+    }
+  },
+
+  async checkLicenseStatus() {
+    const info = await this.getLicenseInfo();
+    const overlay = document.getElementById('license-expired-overlay');
+
+    if (info && info.isExpired) {
+      if (overlay) {
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+        if (window.lucide) lucide.createIcons({ root: overlay });
+      }
+    } else {
+      if (overlay) {
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+      }
+    }
+
+    if (this.currentPage === 'settings' && window.Settings && typeof Settings.updateLicenseDisplay === 'function') {
+      Settings.updateLicenseDisplay();
+    }
+
+    return info;
+  },
+
+  startLicenseWatchdog() {
+    if (this.licenseTimer) clearInterval(this.licenseTimer);
+    this.licenseTimer = setInterval(() => {
+      this.checkLicenseStatus();
+    }, 20000);
+  },
+
+  async applyLicenseDuration(months = 0, days = 0, mins = 0) {
+    const m = Math.max(0, parseInt(months) || 0);
+    const d = Math.max(0, parseInt(days) || 0);
+    const min = Math.max(0, parseInt(mins) || 0);
+
+    const addMs = (m * 30 * 24 * 3600 * 1000) + (d * 24 * 3600 * 1000) + (min * 60 * 1000);
+    if (addMs <= 0) return { success: false, error: 'Duration must be greater than zero.' };
+
+    const newExpiry = Date.now() + addMs;
+
+    if (window.api && window.api.setKv) {
+      await window.api.setKv('license_expires_at', String(newExpiry));
+      await window.api.setKv('license_last_seen', String(Date.now()));
+    }
+    try {
+      localStorage.setItem('license_expires_at', String(newExpiry));
+      localStorage.setItem('license_last_seen', String(Date.now()));
+    } catch (e) {}
+
+    await this.checkLicenseStatus();
+    return { success: true, newExpiry };
+  },
+
+  toggleLicenseUnlockPanel() {
+    const panel = document.getElementById('license-unlock-panel');
+    const chevron = document.getElementById('license-unlock-chevron');
+    if (!panel) return;
+
+    if (panel.classList.contains('hidden')) {
+      panel.classList.remove('hidden');
+      if (chevron) chevron.style.transform = 'rotate(180deg)';
+      const passInput = document.getElementById('expired-renew-password');
+      if (passInput) passInput.focus();
+    } else {
+      panel.classList.add('hidden');
+      if (chevron) chevron.style.transform = 'rotate(0deg)';
+    }
+  },
+
+  async submitRenewLicenseFromLock() {
+    const passInput = document.getElementById('expired-renew-password');
+    const errDiv = document.getElementById('expired-renew-error');
+    const pass = passInput ? passInput.value.trim() : '';
+
+    if (!pass) {
+      if (errDiv) {
+        errDiv.classList.remove('hidden');
+        errDiv.textContent = 'Please enter master password.';
+      }
+      return;
+    }
+
+    if (!this.isMasterPassword(pass)) {
+      if (errDiv) {
+        errDiv.classList.remove('hidden');
+        errDiv.textContent = 'Incorrect master password. Access denied.';
+      }
+      if (passInput) {
+        passInput.value = '';
+        passInput.focus();
+      }
+      return;
+    }
+
+    const months = parseInt(document.getElementById('expired-renew-months')?.value) || 0;
+    const days = parseInt(document.getElementById('expired-renew-days')?.value) || 0;
+    const mins = parseInt(document.getElementById('expired-renew-mins')?.value) || 0;
+
+    const res = await this.applyLicenseDuration(months, days, mins);
+    if (res.success) {
+      if (errDiv) errDiv.classList.add('hidden');
+      if (passInput) passInput.value = '';
+      this.toggleLicenseUnlockPanel();
+
+      this.showAlert({
+        title: 'Hosting & Service Renewed',
+        message: `System successfully unlocked and extended for ${months}m ${days}d ${mins}min! Application is refreshing...`,
+        buttonText: 'OK',
+        onConfirm: () => {
+          window.location.reload();
+        }
+      });
+      setTimeout(() => {
+        window.location.reload();
+      }, 1200);
+    } else {
+      if (errDiv) {
+        errDiv.classList.remove('hidden');
+        errDiv.textContent = res.error || 'Failed to update license.';
+      }
+    }
+  },
+
+  openHostingDurationModal() {
+    const modal = document.getElementById('hosting-duration-modal');
+    if (!modal) return;
+    
+    const monthsInput = document.getElementById('hosting-modal-months');
+    const daysInput = document.getElementById('hosting-modal-days');
+    const minsInput = document.getElementById('hosting-modal-mins');
+    if (monthsInput) monthsInput.value = '0';
+    if (daysInput) daysInput.value = '365';
+    if (minsInput) minsInput.value = '0';
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    if (window.lucide) lucide.createIcons({ root: modal });
+    this.updateHostingPreview();
+  },
+
+  closeHostingDurationModal() {
+    const modal = document.getElementById('hosting-duration-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  },
+
+  setHostingDurationPreset(m, d, min) {
+    const monthsInput = document.getElementById('hosting-modal-months');
+    const daysInput = document.getElementById('hosting-modal-days');
+    const minsInput = document.getElementById('hosting-modal-mins');
+    if (monthsInput) monthsInput.value = m;
+    if (daysInput) daysInput.value = d;
+    if (minsInput) minsInput.value = min;
+    this.updateHostingPreview();
+  },
+
+  updateHostingPreview() {
+    const months = parseInt(document.getElementById('hosting-modal-months')?.value) || 0;
+    const days = parseInt(document.getElementById('hosting-modal-days')?.value) || 0;
+    const mins = parseInt(document.getElementById('hosting-modal-mins')?.value) || 0;
+    const previewEl = document.getElementById('hosting-modal-preview-text');
+    if (!previewEl) return;
+
+    const addMs = (months * 30 * 24 * 3600 * 1000) + (days * 24 * 3600 * 1000) + (mins * 60 * 1000);
+    if (addMs <= 0) {
+      previewEl.textContent = 'Please enter a duration greater than 0';
+      previewEl.className = 'font-bold text-xs text-rose-600 mt-0.5';
+      return;
+    }
+
+    const futureDate = new Date(Date.now() + addMs);
+    const dateStr = futureDate.toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    });
+    const timeStr = futureDate.toLocaleTimeString(undefined, {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    });
+
+    const parts = [];
+    if (months > 0) parts.push(`${months}m`);
+    if (days > 0) parts.push(`${days}d`);
+    if (mins > 0) parts.push(`${mins}min`);
+
+    previewEl.className = 'font-black text-sm text-amber-950 mt-0.5';
+    previewEl.textContent = `${dateStr} at ${timeStr} (${parts.join(' ') || '0m'})`;
+  },
+
+  async confirmApplyHostingDuration() {
+    const months = parseInt(document.getElementById('hosting-modal-months')?.value) || 0;
+    const days = parseInt(document.getElementById('hosting-modal-days')?.value) || 0;
+    const mins = parseInt(document.getElementById('hosting-modal-mins')?.value) || 0;
+
+    const addMs = (months * 30 * 24 * 3600 * 1000) + (days * 24 * 3600 * 1000) + (mins * 60 * 1000);
+    if (addMs <= 0) {
+      this.showAlert({
+        title: 'Invalid Duration',
+        message: 'Please specify at least 1 minute or 1 day of hosting duration.',
+        buttonText: 'OK'
+      });
+      return;
+    }
+
+    this.showLoading();
+    try {
+      const res = await this.applyLicenseDuration(months, days, mins);
+      this.hideLoading();
+      this.closeHostingDurationModal();
+
+      if (res.success) {
+        this.showAlert({
+          title: 'Hosting Updated',
+          message: `Cloud hosting timer successfully extended for ${months}m ${days}d ${mins}min! Application is refreshing...`,
+          buttonText: 'OK',
+          onConfirm: () => {
+            window.location.reload();
+          }
+        });
+        setTimeout(() => {
+          window.location.reload();
+        }, 1200);
+      } else {
+        this.showAlert('Failed to update hosting: ' + (res.error || 'Unknown error'));
+      }
+    } catch (err) {
+      this.hideLoading();
+      this.showAlert('Error updating hosting: ' + err.message);
     }
   }
 };

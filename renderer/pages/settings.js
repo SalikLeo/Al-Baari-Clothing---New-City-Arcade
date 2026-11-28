@@ -12,6 +12,8 @@ const LOCKABLE_TABS = [
 
 const Settings = {
   originalLogo: '',
+  licenseTicker: null,
+  cachedExpiresAt: null,
 
   async render(container) {
     container.innerHTML = `
@@ -31,357 +33,362 @@ const Settings = {
 
       <!-- General Settings -->
       <div id="settings-view-general" class="overflow-y-auto pr-2 custom-scrollbar" style="max-height: calc(100vh - 180px);">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-start pb-8">
-          <!-- Company Profile -->
-          <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
-            <div class="p-4 border-b border-slate-100 bg-slate-50">
-              <h3 class="font-bold text-lg text-slate-700">Company Profile</h3>
-            </div>
-            
-            <form id="settings-form" class="p-4 space-y-3" onsubmit="Settings.saveSettings(event)">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5 items-start pb-8">
+          
+          <!-- Left Column: Company Profile, Display Scale, Cloud Hosting Timer -->
+          <div class="space-y-4">
+            <!-- Company Profile -->
+            <div class="bg-white rounded-xl shadow-xs border border-slate-200/80 overflow-hidden">
+              <div class="p-3.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <h3 class="font-bold text-sm text-slate-800">Company Profile</h3>
+              </div>
               
-              <!-- Logo Section -->
-              <div class="flex items-start gap-4 pb-2 border-b border-slate-100">
-                <div class="shrink-0">
-                  <div class="w-32 h-32 rounded-2xl border-2 border-dashed border-slate-300 flex items-center justify-center bg-slate-50 overflow-hidden relative group">
-                    <img id="settings-logo-preview" src="" class="w-full h-full object-cover object-center hidden rounded-xl">
-                    <div id="settings-logo-placeholder" class="text-slate-400 flex flex-col items-center">
-                      <i data-lucide="image" class="w-8 h-8 mb-2"></i>
-                      <span class="text-[10px] font-medium">No Logo</span>
+              <form id="settings-form" class="p-4 space-y-3" onsubmit="Settings.saveSettings(event)">
+                <!-- Logo Section -->
+                <div class="flex items-start gap-4 pb-3 border-b border-slate-100">
+                  <div class="shrink-0">
+                    <div class="w-28 h-28 rounded-2xl border-2 border-dashed border-slate-300 flex items-center justify-center bg-slate-50 overflow-hidden relative group">
+                      <img id="settings-logo-preview" src="" class="w-full h-full object-cover object-center hidden rounded-xl">
+                      <div id="settings-logo-placeholder" class="text-slate-400 flex flex-col items-center">
+                        <i data-lucide="image" class="w-7 h-7 mb-1.5"></i>
+                        <span class="text-[10px] font-medium">No Logo</span>
+                      </div>
+                      <div class="absolute inset-0 bg-black/50 hidden group-hover:flex items-center justify-center cursor-pointer" onclick="Settings.selectLogo()">
+                        <span class="text-white text-[10px] font-bold"><i data-lucide="upload" class="w-4 h-4 mb-1 mx-auto"></i> Change</span>
+                      </div>
                     </div>
-                    <div class="absolute inset-0 bg-black/50 hidden group-hover:flex items-center justify-center cursor-pointer" onclick="Settings.selectLogo()">
-                      <span class="text-white text-[10px] font-bold"><i data-lucide="upload" class="w-4 h-4 mb-1 mx-auto"></i> Change</span>
+                    <input type="hidden" id="set-logo-path">
+                  </div>
+                  <div class="flex-1 pt-1">
+                    <h4 class="font-medium text-xs text-slate-700 mb-2">Company UI Logo</h4>
+                    <div class="flex gap-2">
+                      <button type="button" onclick="Settings.selectLogo()" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">Choose</button>
+                      <button type="button" onclick="Settings.removeLogo()" class="px-3 py-1.5 text-rose-600 hover:bg-rose-50 text-xs font-semibold rounded-lg cursor-pointer">Remove</button>
                     </div>
                   </div>
-                  <input type="hidden" id="set-logo-path">
                 </div>
-                <div class="flex-1 pt-2">
-                  <h4 class="font-medium text-slate-700 mb-2">Company UI Logo</h4>
-                  <div class="flex gap-2">
-                    <button type="button" onclick="Settings.selectLogo()" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50">Choose</button>
-                    <button type="button" onclick="Settings.removeLogo()" class="px-3 py-1.5 text-red-600 hover:bg-red-50 text-xs font-medium rounded-lg">Remove</button>
+
+                <!-- Fields -->
+                <div class="grid grid-cols-1 gap-3">
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Company Name *</label>
+                    <input type="text" id="set-name" disabled class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs opacity-70 cursor-not-allowed outline-none font-medium">
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Website</label>
+                    <input type="text" id="set-web" class="w-full border border-slate-200 rounded-lg p-2 text-xs focus:ring-1 focus:ring-amber-500 outline-none">
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Company Address</label>
+                    <textarea id="set-address" rows="2" disabled class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs opacity-70 cursor-not-allowed outline-none font-medium" placeholder="Wah Cantt"></textarea>
                   </div>
                 </div>
+              </form>
+            </div>
+
+            <!-- Screen Scale & Display Size -->
+            <div class="bg-white rounded-xl shadow-xs border border-slate-200/80 overflow-hidden">
+              <div class="px-4 py-3 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-7 h-7 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center shadow-xs">
+                    <i data-lucide="laptop" class="w-3.5 h-3.5"></i>
+                  </div>
+                  <div>
+                    <h3 class="font-bold text-sm text-slate-800">Screen Scale &amp; Display Size</h3>
+                    <p class="text-[11px] text-slate-500">Scale the app UI to comfortably fit laptop or desktop screens</p>
+                  </div>
+                </div>
+                <span id="settings-zoom-display" class="px-2.5 py-0.5 bg-amber-50 text-amber-700 font-mono font-black text-xs rounded-lg border border-amber-200">
+                  88%
+                </span>
+              </div>
+              <div class="p-4 space-y-3.5">
+                <!-- Quick Presets -->
+                <div>
+                  <label class="block text-[10px] font-black text-slate-400 uppercase tracking-wider mb-2">Display Scale Presets</label>
+                  <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <button type="button" onclick="app.setZoom(0.80)" data-zoom="0.80" class="zoom-preset-btn px-2.5 py-2 rounded-lg text-xs font-bold border transition-all text-center cursor-pointer">
+                      80% <span class="block text-[9.5px] font-normal opacity-80">(Compact)</span>
+                    </button>
+                    <button type="button" onclick="app.setZoom(0.85)" data-zoom="0.85" class="zoom-preset-btn px-2.5 py-2 rounded-lg text-xs font-bold border transition-all text-center cursor-pointer">
+                      85% <span class="block text-[9.5px] font-normal opacity-80">(15% Smaller)</span>
+                    </button>
+                    <button type="button" onclick="app.setZoom(0.88)" data-zoom="0.88" class="zoom-preset-btn px-2.5 py-2 rounded-lg text-xs font-bold border transition-all text-center cursor-pointer">
+                      88% <span class="block text-[9.5px] font-normal opacity-80">(Laptop Ideal)</span>
+                    </button>
+                    <button type="button" onclick="app.setZoom(0.90)" data-zoom="0.90" class="zoom-preset-btn px-2.5 py-2 rounded-lg text-xs font-bold border transition-all text-center cursor-pointer">
+                      90% <span class="block text-[9.5px] font-normal opacity-80">(Medium)</span>
+                    </button>
+                    <button type="button" onclick="app.setZoom(1.00)" data-zoom="1.00" class="zoom-preset-btn px-2.5 py-2 rounded-lg text-xs font-bold border transition-all text-center cursor-pointer sm:col-span-2">
+                      100% <span class="block text-[9.5px] font-normal opacity-80">(Full Size Desktop Monitor)</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Fine Tuning Stepper -->
+                <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                  <span class="text-xs text-slate-500 font-medium">Fine adjust (- / +):</span>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="app.adjustZoom(-0.05)" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-black rounded-lg text-sm cursor-pointer transition-colors">-</button>
+                    <button type="button" onclick="app.adjustZoom(0.05)" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-black rounded-lg text-sm cursor-pointer transition-colors">+</button>
+                  </div>
+                </div>
+
+                <!-- Safe Receipts Notice -->
+                <div class="p-2.5 bg-emerald-50/80 border border-emerald-200 rounded-xl flex items-center gap-2 text-emerald-800 text-[11px]">
+                  <i data-lucide="printer" class="w-4 h-4 shrink-0 text-emerald-600"></i>
+                  <span><b>Receipts Protected:</b> Thermal receipts and PDF exports always print at 100% physical size.</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Cloud Hosting & Server Status Card (Timer) -->
+            <div class="bg-white rounded-xl shadow-xs border border-slate-200/80 overflow-hidden">
+              <div class="px-4 py-3 border-b border-slate-100 bg-white flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <div class="w-7 h-7 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200">
+                    <i data-lucide="cloud" class="w-4 h-4"></i>
+                  </div>
+                  <div>
+                    <h3 class="font-bold text-sm text-slate-800">Cloud Hosting &amp; Server Status</h3>
+                  </div>
+                </div>
+                <span class="text-[10px] font-bold text-emerald-700 px-2.5 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Production Server
+                </span>
               </div>
 
-              <!-- Fields -->
-              <div class="grid grid-cols-1 gap-4">
-                <div>
-                  <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Company Name *</label>
-                  <input type="text" id="set-name" disabled class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-sm opacity-70 cursor-not-allowed outline-none">
-                </div>
-                <div>
-                  <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Website</label>
-                  <input type="text" id="set-web" class="w-full border border-slate-200 rounded-lg p-2 text-sm focus:ring-1 focus:ring-accent outline-none">
-                </div>
-                <div>
-                  <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Company Address</label>
-                  <textarea id="set-address" rows="2" disabled class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-sm opacity-70 cursor-not-allowed outline-none" placeholder="Wah Cantt"></textarea>
+              <div class="p-4 space-y-3">
+                <!-- Status Row -->
+                <div class="text-xs font-bold text-slate-700 flex items-center justify-between flex-wrap gap-2">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-slate-600 font-bold">Hosting Status:</span>
+                    <span id="license-status-badge" class="font-extrabold text-emerald-600 flex items-center gap-1.5">
+                      <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Active
+                    </span>
+                    <span id="license-remaining-countdown" class="text-slate-500 font-mono text-[11px] font-bold ml-1">
+                      Calculating remaining hosting time...
+                    </span>
+                  </div>
+
+                  <button type="button" onclick="Settings.promptUpdateHosting()" class="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 active:scale-95 text-slate-950 font-bold text-xs rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0">
+                    <i data-lucide="cloud-cog" class="w-4 h-4"></i>
+                    <span>Update Hosting</span>
+                  </button>
                 </div>
               </div>
-            </form>
+            </div>
           </div>
 
-          <!-- Screen Scale & Display Size -->
-          <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
-            <div class="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
-              <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center shadow-xs">
-                  <i data-lucide="laptop" class="w-4 h-4"></i>
-                </div>
-                <div>
-                  <h3 class="font-bold text-base text-slate-800">Screen Scale & Display Size</h3>
-                  <p class="text-[11px] text-slate-400">Scale the app UI to comfortably fit laptop or desktop screens</p>
-                </div>
+          <!-- Right Column: Passwords, Online Cloud Backup & Local Backup -->
+          <div class="space-y-4">
+            <!-- Tab Access Security -->
+            <div class="bg-white rounded-xl shadow-xs border border-slate-200/80 relative z-30 overflow-hidden">
+              <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <h3 class="font-bold text-sm text-slate-800">Tab Access Security</h3>
+                <span class="text-[9.5px] font-black uppercase px-2 py-0.5 bg-amber-100 text-amber-800 rounded-md">Tab Lock</span>
               </div>
-              <span id="settings-zoom-display" class="px-2.5 py-1 bg-amber-50 text-amber-700 font-mono font-black text-xs rounded-lg border border-amber-200">
-                88%
-              </span>
-            </div>
-            <div class="p-4 space-y-4">
-              <p class="text-xs text-slate-600 leading-relaxed">
-                Adjusts the overall interface scale so all tabs, POS billing, tables, and dialogs fit comfortably without unnecessary vertical scrolling on smaller laptop displays.
-              </p>
-
-              <!-- Quick Presets -->
-              <div>
-                <label class="block text-[10px] font-black text-slate-400 uppercase tracking-wider mb-2">Display Scale Presets</label>
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  <button type="button" onclick="app.setZoom(0.80)" data-zoom="0.80" class="zoom-preset-btn px-2.5 py-2 rounded-lg text-xs font-bold border transition-all text-center cursor-pointer">
-                    80% <span class="block text-[9.5px] font-normal opacity-80">(Compact)</span>
-                  </button>
-                  <button type="button" onclick="app.setZoom(0.85)" data-zoom="0.85" class="zoom-preset-btn px-2.5 py-2 rounded-lg text-xs font-bold border transition-all text-center cursor-pointer">
-                    85% <span class="block text-[9.5px] font-normal opacity-80">(15% Smaller)</span>
-                  </button>
-                  <button type="button" onclick="app.setZoom(0.88)" data-zoom="0.88" class="zoom-preset-btn px-2.5 py-2 rounded-lg text-xs font-bold border transition-all text-center cursor-pointer">
-                    88% <span class="block text-[9.5px] font-normal opacity-80">(Laptop Ideal)</span>
-                  </button>
-                  <button type="button" onclick="app.setZoom(0.90)" data-zoom="0.90" class="zoom-preset-btn px-2.5 py-2 rounded-lg text-xs font-bold border transition-all text-center cursor-pointer">
-                    90% <span class="block text-[9.5px] font-normal opacity-80">(Medium)</span>
-                  </button>
-                  <button type="button" onclick="app.setZoom(1.00)" data-zoom="1.00" class="zoom-preset-btn px-2.5 py-2 rounded-lg text-xs font-bold border transition-all text-center cursor-pointer sm:col-span-2">
-                    100% <span class="block text-[9.5px] font-normal opacity-80">(Full Size Desktop Monitor)</span>
-                  </button>
-                </div>
-              </div>
-
-              <!-- Fine Tuning Stepper -->
-              <div class="flex items-center justify-between pt-2 border-t border-slate-100">
-                <span class="text-xs text-slate-500 font-medium">Fine adjust (- / +):</span>
-                <div class="flex items-center gap-1.5">
-                  <button type="button" onclick="app.adjustZoom(-0.05)" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-black rounded-lg text-sm cursor-pointer transition-colors">-</button>
-                  <button type="button" onclick="app.adjustZoom(0.05)" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-black rounded-lg text-sm cursor-pointer transition-colors">+</button>
-                </div>
-              </div>
-
-              <!-- Safe Receipts Notice -->
-              <div class="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl flex items-center gap-2.5 text-emerald-800 text-xs">
-                <i data-lucide="printer" class="w-4 h-4 shrink-0 text-emerald-600"></i>
-                <span><b>Receipts Protected:</b> Thermal receipts and PDF exports always print at 100% physical size.</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Security Settings -->
-          <div class="bg-white rounded-xl shadow-sm border border-slate-100">
-            <div class="p-4 border-b border-slate-100 bg-slate-50 rounded-t-xl flex items-center justify-between">
-              <div>
-                <h3 class="font-bold text-lg text-slate-800">Security & Protection Passwords</h3>
-                <p class="text-xs text-slate-500">Configure separate passwords for tab access and edit/delete permissions</p>
-              </div>
-              <div class="w-8 h-8 rounded-full bg-slate-200/50 flex items-center justify-center text-slate-500">
-                <i data-lucide="shield" class="w-4 h-4"></i>
-              </div>
-            </div>
-            <div class="p-4 space-y-6">
-              <!-- 1st Password: Tab Access -->
-              <div class="flex items-start gap-4 pb-5 border-b border-slate-100">
-                 <div class="w-10 h-10 rounded-lg bg-amber-50 flex items-center justify-center text-amber-600 shrink-0">
-                    <i data-lucide="lock" class="w-5 h-5"></i>
-                 </div>
-                 <div class="flex-1">
-                    <div class="flex items-center justify-between mb-1">
-                      <h4 class="font-bold text-slate-800 text-sm">Tab Access Password (1st Password)</h4>
-                      <span class="text-[9.5px] font-black uppercase px-2 py-0.5 bg-amber-100 text-amber-800 rounded-md">Tab Lock</span>
-                    </div>
-                    <p class="text-xs text-slate-500 mb-3">Restricts opening and accessing locked tabs. Leave blank to disable protection.</p>
+              <div class="p-3.5 space-y-3">
+                <div class="flex items-start gap-3">
+                  <div class="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center text-amber-600 shrink-0 mt-0.5">
+                    <i data-lucide="lock" class="w-4 h-4"></i>
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <h4 class="font-bold text-xs text-slate-800">Security Password</h4>
+                    <p class="text-[11px] text-slate-500 mb-2">Restricts access to selected tabs. Leave blank to disable protection.</p>
                     
-                    <div class="mb-3">
-                      <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Tab Access Password</label>
+                    <div class="mb-2.5">
+                      <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Security Password</label>
                       <div class="flex items-center gap-2">
                         <div class="relative flex-1">
-                          <input type="password" id="set-stock-password" placeholder="Enter password (leave blank for none)" class="w-full border border-slate-200 rounded-lg p-2 pr-9 text-sm focus:ring-1 focus:ring-accent outline-none">
-                          <button type="button" onclick="Settings.togglePasswordVisibility('set-stock-password', this)" class="password-visibility-toggle absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1">
-                            <i data-lucide="eye" class="w-4 h-4"></i>
+                          <input type="password" id="set-stock-password" placeholder="Enter password (leave blank for none)" class="w-full border border-slate-200 rounded-lg p-2 pr-9 text-xs focus:ring-1 focus:ring-amber-500 outline-none">
+                          <button type="button" onclick="Settings.togglePasswordVisibility('set-stock-password', this)" class="password-visibility-toggle absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1 cursor-pointer">
+                            <i data-lucide="eye" class="w-3.5 h-3.5"></i>
                           </button>
                         </div>
-                        <button type="button" id="btn-remove-stock-pass" onclick="Settings.removeStockPassword()" class="hidden px-3 py-2 bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shrink-0" title="Delete tab password">
-                           <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Delete
+                        <button type="button" id="btn-remove-stock-pass" onclick="Settings.removeStockPassword()" class="hidden px-2.5 py-2 bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200 rounded-lg text-xs font-bold transition-all flex items-center gap-1 shrink-0 cursor-pointer" title="Delete tab password">
+                          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Delete
                         </button>
                       </div>
                     </div>
 
                     <!-- Dropdown of Lockable Tabs with Checkmarks -->
-                    <div class="pt-3 border-t border-slate-100">
-                      <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1.5">Locked Tabs Selection</label>
+                    <div class="pt-2 border-t border-slate-100">
+                      <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Locked Tabs Selection</label>
                       <div class="relative">
-                        <button type="button" onclick="Settings.toggleTabDropdown(event)" id="locked-tabs-btn" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold hover:bg-white border-slate-200 transition-all flex items-center justify-between">
-                           <span id="locked-tabs-text">No Tabs Locked</span>
-                           <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+                        <button type="button" onclick="Settings.toggleTabDropdown(event)" id="locked-tabs-btn" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-bold hover:bg-white transition-all flex items-center justify-between cursor-pointer">
+                          <span id="locked-tabs-text">No Tabs Locked</span>
+                          <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
                         </button>
-                        <div id="locked-tabs-menu" class="absolute top-full left-0 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-2xl z-50 py-2 hidden max-h-60 overflow-y-auto">
-                           <!-- Injected dynamically -->
+                        <div id="locked-tabs-menu" class="absolute top-full left-0 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-2xl z-50 py-2 hidden max-h-56 overflow-y-auto">
+                          <!-- Injected dynamically -->
                         </div>
                       </div>
                     </div>
-                 </div>
+                  </div>
+                </div>
               </div>
+            </div>
 
-              <!-- 2nd Password: Edit & Delete Protection -->
-              <div class="flex items-start gap-4 pt-1">
-                 <div class="w-10 h-10 rounded-lg bg-rose-50 flex items-center justify-center text-rose-600 shrink-0">
-                    <i data-lucide="shield-alert" class="w-5 h-5"></i>
-                 </div>
-                 <div class="flex-1">
-                    <div class="flex items-center justify-between mb-1">
-                      <h4 class="font-bold text-slate-800 text-sm">Edit & Delete Password (2nd Password)</h4>
-                      <span class="text-[9.5px] font-black uppercase px-2 py-0.5 bg-rose-100 text-rose-800 rounded-md">Action Lock</span>
-                    </div>
-                    <p class="text-xs text-slate-500 mb-3">Protects editing and deleting any stock, sales history, purchases, ledger transactions, or records. Even if someone accesses the tab, they <strong>cannot</strong> edit or delete anything without this 2nd password.</p>
+            <!-- 2nd Password: Edit & Delete Protection -->
+            <div class="bg-white rounded-xl shadow-xs border border-slate-200/80 overflow-hidden">
+              <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <h3 class="font-bold text-sm text-slate-800">2nd Password (Edit &amp; Delete Security)</h3>
+                <span class="text-[9.5px] font-black uppercase px-2 py-0.5 bg-rose-100 text-rose-800 rounded-md">Action Lock</span>
+              </div>
+              <div class="p-3.5 space-y-3">
+                <div class="flex items-start gap-3">
+                  <div class="w-8 h-8 rounded-lg bg-rose-50 flex items-center justify-center text-rose-600 shrink-0 mt-0.5">
+                    <i data-lucide="shield-alert" class="w-4 h-4"></i>
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <h4 class="font-bold text-xs text-slate-800">Action Password</h4>
+                    <p class="text-[11px] text-slate-500 mb-2">Requires password to edit or delete stock, invoices, purchases, and records.</p>
                     
-                    <div class="mb-3">
-                      <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Edit & Delete Password</label>
+                    <div>
+                      <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Edit &amp; Delete Password</label>
                       <div class="flex items-center gap-2">
                         <div class="relative flex-1">
-                          <input type="password" id="set-action-password" placeholder="Enter 2nd password (leave blank for none)" class="w-full border border-slate-200 rounded-lg p-2 pr-9 text-sm focus:ring-1 focus:ring-rose-400 outline-none">
-                          <button type="button" onclick="Settings.togglePasswordVisibility('set-action-password', this)" class="password-visibility-toggle absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1">
-                            <i data-lucide="eye" class="w-4 h-4"></i>
+                          <input type="password" id="set-action-password" placeholder="Enter 2nd password (leave blank for none)" class="w-full border border-slate-200 rounded-lg p-2 pr-9 text-xs focus:ring-1 focus:ring-rose-400 outline-none">
+                          <button type="button" onclick="Settings.togglePasswordVisibility('set-action-password', this)" class="password-visibility-toggle absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1 cursor-pointer">
+                            <i data-lucide="eye" class="w-3.5 h-3.5"></i>
                           </button>
                         </div>
-                        <button type="button" id="btn-remove-action-pass" onclick="Settings.removeActionPassword()" class="hidden px-3 py-2 bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shrink-0" title="Delete 2nd password">
-                           <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Delete
+                        <button type="button" id="btn-remove-action-pass" onclick="Settings.removeActionPassword()" class="hidden px-2.5 py-2 bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200 rounded-lg text-xs font-bold transition-all flex items-center gap-1 shrink-0 cursor-pointer" title="Delete 2nd password">
+                          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Delete
                         </button>
                       </div>
                     </div>
-                 </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Cloud Sync & Multi-Laptop Restore Card -->
-          <div class="bg-white rounded-xl shadow-sm border border-indigo-100 overflow-hidden">
-            <div class="p-4 border-b border-indigo-50 bg-gradient-to-r from-indigo-50/80 via-slate-50 to-white flex items-center justify-between">
-              <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs">
-                  <i data-lucide="cloud" class="w-4 h-4"></i>
-                </div>
-                <div>
-                  <h3 class="font-bold text-base text-slate-800">Cloud Sync & Restore</h3>
-                  <p class="text-[11px] text-slate-500">Sync data between laptops or restore everything onto a new laptop with one click</p>
+                  </div>
                 </div>
               </div>
-              <span id="cloud-sync-status-badge" class="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 flex items-center gap-1.5 shadow-2xs">
-                <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Checking...
-              </span>
             </div>
 
-            <div class="p-4 space-y-4">
-              <!-- Sync / Restore Action Row -->
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                <!-- Backup / Upload to Cloud -->
-                <div class="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between space-y-3">
+            <!-- Cloud Sync & Multi-Laptop Restore Card -->
+            <div class="bg-white rounded-xl shadow-xs border border-indigo-100 overflow-hidden">
+              <div class="px-4 py-2.5 border-b border-indigo-50 bg-gradient-to-r from-indigo-50/80 via-slate-50 to-white flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <div class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+                    <i data-lucide="cloud" class="w-4 h-4"></i>
+                  </div>
                   <div>
-                    <div class="flex items-center gap-2 mb-1">
-                      <div class="w-6 h-6 rounded-md bg-indigo-100 text-indigo-700 flex items-center justify-center">
+                    <h3 class="font-bold text-sm text-slate-800">Cloud Sync &amp; Restore</h3>
+                  </div>
+                </div>
+                <span id="cloud-sync-status-badge" class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 flex items-center gap-1.5 shadow-2xs">
+                  <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Checking...
+                </span>
+              </div>
+
+              <div class="p-3.5 space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <!-- Backup / Upload to Cloud -->
+                  <div class="p-3 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between space-y-2.5">
+                    <div>
+                      <div class="flex items-center gap-1.5 mb-1">
+                        <i data-lucide="cloud-upload" class="w-3.5 h-3.5 text-indigo-600"></i>
+                        <h4 class="font-bold text-slate-800 text-xs">Upload to Cloud</h4>
+                      </div>
+                      <p class="text-[10.5px] text-slate-500 leading-relaxed">
+                        Upload this laptop's complete stock, sales, invoices, and settings.
+                      </p>
+                    </div>
+                    <div>
+                      <button type="button" id="btn-cloud-upload" onclick="Settings.executeCloudUpload()" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold py-2 px-3 rounded-lg text-xs transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer">
                         <i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i>
-                      </div>
-                      <h4 class="font-bold text-slate-800 text-sm">Upload to Cloud</h4>
+                        <span>Sync to Cloud Now</span>
+                      </button>
+                      <span id="cloud-last-upload-label" class="text-[10px] text-slate-400 text-center block mt-1">Last upload: Never from this laptop</span>
                     </div>
-                    <p class="text-[11px] text-slate-500 leading-relaxed">
-                      Upload this laptop's complete stock, sales, invoices, and settings to the cloud.
-                    </p>
                   </div>
-                  <div class="pt-1">
-                    <button type="button" id="btn-cloud-upload" onclick="Settings.executeCloudUpload()" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold py-2.5 px-3 rounded-lg text-xs transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer">
-                      <i data-lucide="cloud-upload" class="w-4 h-4"></i>
-                      <span>Sync to Cloud Now</span>
-                    </button>
-                    <span id="cloud-last-upload-label" class="text-[10px] text-slate-400 text-center block mt-1.5">Last upload: Never from this laptop</span>
-                  </div>
-                </div>
 
-                <!-- Restore from Cloud -->
-                <div class="p-3.5 rounded-xl border border-emerald-200/80 bg-emerald-50/30 flex flex-col justify-between space-y-3">
-                  <div>
-                    <div class="flex items-center gap-2 mb-1">
-                      <div class="w-6 h-6 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                  <!-- Restore from Cloud -->
+                  <div class="p-3 rounded-xl border border-emerald-200/80 bg-emerald-50/30 flex flex-col justify-between space-y-2.5">
+                    <div>
+                      <div class="flex items-center gap-1.5 mb-1">
+                        <i data-lucide="cloud-download" class="w-3.5 h-3.5 text-emerald-600"></i>
+                        <h4 class="font-bold text-slate-800 text-xs">Restore from Cloud</h4>
+                      </div>
+                      <p class="text-[10.5px] text-slate-500 leading-relaxed">
+                        Download latest cloud backup onto this laptop. Perfect for new setups.
+                      </p>
+                    </div>
+                    <div>
+                      <button type="button" id="btn-cloud-restore" onclick="Settings.executeCloudRestore()" class="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold py-2 px-3 rounded-lg text-xs transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer">
                         <i data-lucide="cloud-download" class="w-3.5 h-3.5"></i>
-                      </div>
-                      <h4 class="font-bold text-slate-800 text-sm">Restore from Cloud</h4>
+                        <span>Restore from Cloud</span>
+                      </button>
+                      <span id="cloud-last-backup-found" class="text-[10px] text-slate-500 text-center block mt-1">Checking cloud backup...</span>
                     </div>
-                    <p class="text-[11px] text-slate-500 leading-relaxed">
-                      Download and restore the latest cloud backup onto this laptop. <span class="text-emerald-700 font-semibold">Perfect for new laptop setups!</span>
-                    </p>
-                  </div>
-                  <div class="pt-1">
-                    <button type="button" id="btn-cloud-restore" onclick="Settings.executeCloudRestore()" class="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold py-2.5 px-3 rounded-lg text-xs transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer">
-                      <i data-lucide="cloud-download" class="w-4 h-4"></i>
-                      <span>Restore from Cloud</span>
-                    </button>
-                    <span id="cloud-last-backup-found" class="text-[10px] text-slate-500 text-center block mt-1.5">Checking cloud backup...</span>
                   </div>
                 </div>
-              </div>
 
-              <!-- Options -->
-              <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between">
-                <label class="flex items-center gap-2.5 cursor-pointer text-xs text-slate-700 font-medium">
-                  <input type="checkbox" id="chk-auto-cloud-sync" onchange="Settings.toggleAutoCloudSync(this.checked)" class="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer">
-                  <span>Automatically sync database to cloud whenever closing the application</span>
-                </label>
-                <button type="button" onclick="Settings.refreshCloudStatus()" class="text-slate-400 hover:text-slate-600 text-xs flex items-center gap-1 cursor-pointer">
-                  <i data-lucide="refresh-cw" class="w-3 h-3"></i> Refresh Status
-                </button>
+                <!-- Options -->
+                <div class="pt-2 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
+                  <label class="flex items-center gap-2 cursor-pointer text-[11px] text-slate-700 font-medium">
+                    <input type="checkbox" id="chk-auto-cloud-sync" onchange="Settings.toggleAutoCloudSync(this.checked)" class="w-3.5 h-3.5 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer">
+                    <span>Auto sync to cloud on exit</span>
+                  </label>
+                  <button type="button" onclick="Settings.refreshCloudStatus()" class="text-slate-400 hover:text-slate-600 text-[11px] flex items-center gap-1 cursor-pointer">
+                    <i data-lucide="refresh-cw" class="w-3 h-3"></i> Refresh
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
 
-          <!-- Backup & Restore -->
-          <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
-            <div class="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
-              <h3 class="font-bold text-lg text-slate-700">Backup & Data</h3>
-              <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 flex items-center gap-1">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Auto Backup Active
-              </span>
-            </div>
-            <div class="p-4 space-y-4">
-              <!-- Automatic Backup on Exit (Directory Selection) -->
-              <div class="flex items-start gap-4">
-                 <div class="w-10 h-10 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-600 shrink-0">
-                    <i data-lucide="shield-check" class="w-5 h-5"></i>
-                 </div>
-                 <div class="flex-1 min-w-0">
-                    <h4 class="font-bold text-slate-800 text-sm">Automatic Backup on Exit</h4>
-                    <p class="text-xs text-slate-500 mb-2.5">Your latest data is automatically backed up to this folder every time you close the app.</p>
-                    
-                    <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                      <div class="flex-1 min-w-[200px] flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg text-xs font-mono text-slate-700 truncate shadow-2xs">
-                        <i data-lucide="folder" class="w-4 h-4 text-slate-400 shrink-0"></i>
-                        <span id="auto-backup-dir-display" class="truncate" title="Backup folder">Loading...</span>
-                      </div>
-                      <button type="button" onclick="Settings.selectBackupDirectory()" class="bg-slate-800 hover:bg-slate-900 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition-colors flex items-center gap-1.5 shrink-0 shadow-2xs cursor-pointer">
-                        <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
-                        Select Directory
-                      </button>
-                      <button type="button" onclick="Settings.openBackupDirectory()" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold px-3 py-1.5 rounded-lg text-xs transition-colors flex items-center gap-1.5 shrink-0 shadow-2xs cursor-pointer" title="Open folder in File Explorer">
-                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                        Open Folder
-                      </button>
+            <!-- Backup & Data -->
+            <div class="bg-white rounded-xl shadow-xs border border-slate-200/80 overflow-hidden">
+              <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <h3 class="font-bold text-sm text-slate-800">Backup &amp; Data</h3>
+                <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Auto Backup Active
+                </span>
+              </div>
+              <div class="p-3.5 space-y-3">
+                <!-- Automatic Backup on Exit (Directory Selection) -->
+                <div>
+                  <div class="flex items-center justify-between mb-1.5">
+                    <h4 class="font-bold text-xs text-slate-800">Automatic Backup on Exit</h4>
+                    <span class="text-[10px] text-slate-400">Saves copy on close</span>
+                  </div>
+                  
+                  <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                    <div class="flex-1 min-w-[180px] flex items-center gap-2 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg text-xs font-mono text-slate-700 truncate shadow-2xs">
+                      <i data-lucide="folder" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+                      <span id="auto-backup-dir-display" class="truncate" title="Backup folder">Loading...</span>
                     </div>
-                 </div>
-              </div>
-
-              <!-- Manual Backup -->
-              <div class="pt-3 border-t border-slate-100 flex items-start gap-4">
-                 <div class="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600 shrink-0">
-                    <i data-lucide="download" class="w-5 h-5"></i>
-                 </div>
-                 <div>
-                    <h4 class="font-bold text-slate-800 text-sm">Backup Data Locally</h4>
-                    <p class="text-xs text-slate-500 mb-3">Backup all proposals, expenses, products, and logs into a single file at any time.</p>
-                    <button onclick="Settings.backupData()" class="bg-slate-800 hover:bg-slate-900 text-white font-bold px-4 py-2 rounded-lg text-xs transition-colors flex items-center gap-2 shadow-sm">
-                      Backup App Data
+                    <button type="button" onclick="Settings.selectBackupDirectory()" class="bg-slate-800 hover:bg-slate-900 text-white font-bold px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center gap-1.5 shrink-0 shadow-2xs cursor-pointer">
+                      <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
+                      Select Directory
                     </button>
-                 </div>
-              </div>
-
-              <div class="pt-2 border-t border-slate-100 flex items-start gap-4">
-                 <div class="w-10 h-10 rounded-lg bg-amber-50 flex items-center justify-center text-amber-600 shrink-0">
-                    <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
-                 </div>
-                 <div>
-                    <h4 class="font-bold text-slate-800 text-sm">Restore from Backup</h4>
-                    <p class="text-xs text-slate-500 mb-3">Restore your entire system from a previous backup file. <span class="text-red-500 font-bold">This will replace current data.</span></p>
-                    <button onclick="Settings.restoreData()" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold px-4 py-2 rounded-lg text-xs transition-colors flex items-center gap-2 shadow-sm">
-                      Restore Data
+                    <button type="button" onclick="Settings.openBackupDirectory()" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center gap-1.5 shrink-0 shadow-2xs cursor-pointer" title="Open folder in File Explorer">
+                      <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                      Open
                     </button>
-                 </div>
-              </div>
+                  </div>
+                </div>
 
-              <div class="pt-2 border-t border-slate-100 flex items-start gap-4">
-                 <div class="w-10 h-10 rounded-lg bg-red-50 flex items-center justify-center text-red-600 shrink-0">
-                    <i data-lucide="trash-2" class="w-5 h-5"></i>
-                 </div>
-                 <div>
-                    <h4 class="font-bold text-slate-800 text-sm">Clear All App Data</h4>
-                    <p class="text-xs text-slate-500 mb-3">Permanently delete all data and reset the application to its original state. <span class="text-red-600 font-bold underline">This action cannot be undone.</span></p>
-                    <button onclick="Settings.clearAppData()" class="bg-red-600 hover:bg-red-700 text-white font-bold px-4 py-2 rounded-lg text-xs transition-colors flex items-center gap-2 shadow-sm">
-                      Clear All Data
-                    </button>
-                 </div>
+                <!-- Quick Action Buttons -->
+                <div class="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button type="button" onclick="Settings.backupData()" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-2 px-3 rounded-lg text-xs transition-colors flex items-center justify-center gap-1.5 shadow-xs cursor-pointer">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                    <span>Backup Locally</span>
+                  </button>
+
+                  <button type="button" onclick="Settings.restoreData()" class="w-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold py-2 px-3 rounded-lg text-xs transition-colors flex items-center justify-center gap-1.5 shadow-xs cursor-pointer">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-amber-500"></i>
+                    <span>Restore Data</span>
+                  </button>
+
+                  <button type="button" onclick="Settings.clearAppData()" class="w-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold py-2 px-3 rounded-lg text-xs transition-colors flex items-center justify-center gap-1.5 shadow-xs cursor-pointer">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5 text-rose-600"></i>
+                    <span>Clear All Data</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
+
         </div>
       </div>
     `;
@@ -524,6 +531,13 @@ const Settings = {
 
     if (window.app && app.updateZoomUI) app.updateZoomUI(app.currentZoom || 0.88);
     this.renderTabDropdown();
+
+    try {
+      await this.updateLicenseDisplay();
+    } catch (e) {
+      console.warn("Error updating license display in reloadSettings:", e);
+    }
+
 
     if (window.api && window.api.getBackupDirectory) {
       try {
