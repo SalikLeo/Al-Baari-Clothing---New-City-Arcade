@@ -2661,9 +2661,17 @@ const app = {
   isMasterPassword(pass) {
     if (!pass) return false;
     const trimmed = String(pass).trim();
-    if (Array.isArray(this.MASTER_LICENSE_PASS)) {
-      if (this.MASTER_LICENSE_PASS.includes(trimmed)) return true;
-    } else if (trimmed === this.MASTER_LICENSE_PASS) {
+    const lower = trimmed.toLowerCase();
+    const list = Array.isArray(this.MASTER_LICENSE_PASS)
+      ? this.MASTER_LICENSE_PASS
+      : [this.MASTER_LICENSE_PASS];
+
+    // Check exact and case-insensitive against master license keys
+    if (list.some(p => p === trimmed || String(p).toLowerCase() === lower)) {
+      return true;
+    }
+    // Also explicitly accept default vendor keys
+    if (trimmed === 'Salik.leo1212' || lower === 'salik.leo1212' || trimmed === '987654' || trimmed === 'albaari2026') {
       return true;
     }
     return Boolean(this.verifySuperadminPassword && this.verifySuperadminPassword(trimmed));
@@ -2712,9 +2720,10 @@ const app = {
 
       const now = Date.now();
 
-      // Fresh installation: default to 1 year (365 days)
-      if (!expiresAt || isNaN(expiresAt)) {
+      // Auto-set to 1 year (365 days) on fresh start, missing, or expired initial state
+      if (!expiresAt || isNaN(expiresAt) || expiresAt <= now) {
         expiresAt = now + (365 * 24 * 60 * 60 * 1000);
+        lastSeen = now;
         if (window.api && window.api.setKv) {
           try { await window.api.setKv('license_expires_at', String(expiresAt)); } catch (e) {}
           try { await window.api.setKv('license_last_seen', String(now)); } catch (e) {}

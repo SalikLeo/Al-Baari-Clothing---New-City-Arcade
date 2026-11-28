@@ -394,6 +394,7 @@ const Settings = {
     `;
 
     try {
+      this.updateLicenseDisplay();
       await this.reloadSettings();
       if (window.lucide) lucide.createIcons();
     } catch(e) {
@@ -1103,6 +1104,129 @@ const Settings = {
         }
       }
     });
+  },
+
+  startLiveCountdown() {
+    if (this.licenseTicker) {
+      clearInterval(this.licenseTicker);
+      this.licenseTicker = null;
+    }
+
+    const tick = () => {
+      const statusBadge = document.getElementById('license-status-badge');
+      const countdownEl = document.getElementById('license-remaining-countdown');
+
+      if (!statusBadge || !countdownEl) {
+        if (this.licenseTicker) {
+          clearInterval(this.licenseTicker);
+          this.licenseTicker = null;
+        }
+        return;
+      }
+
+      if (!this.cachedExpiresAt) {
+        const stored = Number(localStorage.getItem('license_expires_at'));
+        if (stored && !isNaN(stored) && stored > Date.now()) {
+          this.cachedExpiresAt = stored;
+        } else {
+          this.cachedExpiresAt = Date.now() + (365 * 24 * 60 * 60 * 1000);
+        }
+      }
+
+      const now = Date.now();
+      const remainingMs = this.cachedExpiresAt - now;
+
+      if (remainingMs <= 0) {
+        statusBadge.className = 'font-extrabold text-rose-600 flex items-center gap-1.5';
+        statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span> Expired';
+        countdownEl.className = 'text-rose-500 font-mono text-[11px] font-bold ml-1';
+        countdownEl.textContent = '(Hosting Expired)';
+        if (window.app && typeof app.checkLicenseStatus === 'function') {
+          app.checkLicenseStatus();
+        }
+        return;
+      }
+
+      const totalSec = Math.floor(remainingMs / 1000);
+      const days = Math.floor(totalSec / (24 * 3600));
+      const hours = Math.floor((totalSec % (24 * 3600)) / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+
+      let formatted = '';
+      if (days > 0) {
+        formatted = `${days}d ${hours}h ${mins}m ${secs}s`;
+      } else if (hours > 0) {
+        formatted = `${hours}h ${mins}m ${secs}s`;
+      } else {
+        formatted = `${mins}m ${secs}s`;
+      }
+
+      statusBadge.className = 'font-extrabold text-emerald-600 flex items-center gap-1.5';
+      statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Active';
+      countdownEl.className = 'text-slate-600 font-mono text-[11.5px] font-bold ml-1 tabular-nums';
+      countdownEl.textContent = `(${formatted} remaining)`;
+    };
+
+    tick();
+    this.licenseTicker = setInterval(tick, 1000);
+  },
+
+  stopLiveCountdown() {
+    if (this.licenseTicker) {
+      clearInterval(this.licenseTicker);
+      this.licenseTicker = null;
+    }
+  },
+
+  async updateLicenseDisplay() {
+    try {
+      let info = null;
+      if (window.app && typeof app.getLicenseInfo === 'function') {
+        info = await app.getLicenseInfo();
+      }
+
+      if (info && info.expiresAt) {
+        this.cachedExpiresAt = info.expiresAt;
+      } else {
+        const stored = Number(localStorage.getItem('license_expires_at'));
+        this.cachedExpiresAt = (stored && !isNaN(stored) && stored > Date.now())
+          ? stored
+          : Date.now() + (365 * 24 * 60 * 60 * 1000);
+      }
+
+      this.startLiveCountdown();
+    } catch (e) {
+      console.warn('License info error in Settings:', e);
+      this.cachedExpiresAt = Date.now() + (365 * 24 * 60 * 60 * 1000);
+      this.startLiveCountdown();
+    }
+  },
+
+  promptUpdateHosting() {
+    if (!window.app || typeof app.showPrompt !== 'function') return;
+    app.showPrompt({
+      title: 'Cloud Administrator Verification',
+      message: 'Enter cloud administrator master password to update hosting service:',
+      type: 'password',
+      confirmText: 'Verify Password',
+      onConfirm: (pass) => {
+        if (!pass) return;
+        if (!app.isMasterPassword(pass)) {
+          app.showAlert({
+            title: 'Access Denied',
+            message: 'Incorrect master password. Cloud hosting could not be modified.',
+            buttonText: 'Try Again'
+          });
+          return;
+        }
+
+        // Master password verified! Open duration modal to configure timer
+        app.openHostingDurationModal();
+      }
+    });
   }
 
 };
+
+window.Settings = Settings;
