@@ -1126,10 +1126,10 @@ const Settings = {
 
       if (!this.cachedExpiresAt) {
         const stored = Number(localStorage.getItem('license_expires_at'));
-        if (stored && !isNaN(stored) && stored > Date.now()) {
+        if (stored && !isNaN(stored)) {
           this.cachedExpiresAt = stored;
         } else {
-          this.cachedExpiresAt = Date.now() + (365 * 24 * 60 * 60 * 1000);
+          return;
         }
       }
 
@@ -1141,8 +1141,11 @@ const Settings = {
         statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span> Expired';
         countdownEl.className = 'text-rose-500 font-mono text-[11px] font-bold ml-1';
         countdownEl.textContent = '(Hosting Expired)';
-        if (window.app && typeof app.checkLicenseStatus === 'function') {
-          app.checkLicenseStatus();
+        const overlay = document.getElementById('license-expired-overlay');
+        if (overlay && overlay.classList.contains('hidden')) {
+          if (window.app && typeof app.checkLicenseStatus === 'function') {
+            app.checkLicenseStatus();
+          }
         }
         return;
       }
@@ -1186,19 +1189,22 @@ const Settings = {
         info = await app.getLicenseInfo();
       }
 
-      if (info && info.expiresAt) {
+      if (info && typeof info.expiresAt === 'number') {
         this.cachedExpiresAt = info.expiresAt;
       } else {
         const stored = Number(localStorage.getItem('license_expires_at'));
-        this.cachedExpiresAt = (stored && !isNaN(stored) && stored > Date.now())
-          ? stored
-          : Date.now() + (365 * 24 * 60 * 60 * 1000);
+        if (stored && !isNaN(stored)) {
+          this.cachedExpiresAt = stored;
+        }
       }
 
       this.startLiveCountdown();
     } catch (e) {
       console.warn('License info error in Settings:', e);
-      this.cachedExpiresAt = Date.now() + (365 * 24 * 60 * 60 * 1000);
+      const stored = Number(localStorage.getItem('license_expires_at'));
+      if (stored && !isNaN(stored)) {
+        this.cachedExpiresAt = stored;
+      }
       this.startLiveCountdown();
     }
   },

@@ -227,6 +227,7 @@ const app = {
       // If Hosting Expired Overlay is active, block all shortcuts and Escape keys
       const licOverlay = document.getElementById('license-expired-overlay');
       if (licOverlay && !licOverlay.classList.contains('hidden')) {
+        const isInput = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON' || e.target.tagName === 'SELECT');
         if (e.key === 'Enter') {
           const passInput = document.getElementById('expired-renew-password');
           if (passInput && document.activeElement === passInput) {
@@ -235,6 +236,9 @@ const app = {
             this.submitRenewLicenseFromLock();
             return;
           }
+        }
+        if (!isInput) {
+          e.preventDefault();
         }
         e.stopPropagation();
         return;
@@ -387,6 +391,12 @@ const app = {
   },
 
   navigate(page, args) {
+    // If hosting has expired and lock overlay is visible, block page navigation
+    const licOverlay = document.getElementById('license-expired-overlay');
+    if (licOverlay && !licOverlay.classList.contains('hidden')) {
+      return;
+    }
+
     // Support legacy stock_password configuration
     const stockPassword = window.storage.get('stock_password');
     const lockedTabs = window.storage.get('locked_tabs');
@@ -2720,8 +2730,8 @@ const app = {
 
       const now = Date.now();
 
-      // Auto-set to 1 year (365 days) on fresh start, missing, or expired initial state
-      if (!expiresAt || isNaN(expiresAt) || expiresAt <= now) {
+      // Auto-set to 1 year (365 days) ONLY on brand-new fresh installation when missing/unset
+      if (!expiresAt || isNaN(expiresAt)) {
         expiresAt = now + (365 * 24 * 60 * 60 * 1000);
         lastSeen = now;
         if (window.api && window.api.setKv) {
